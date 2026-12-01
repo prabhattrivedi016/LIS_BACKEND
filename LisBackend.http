@@ -1,0 +1,166 @@
+@LisBackend_HostAddress = http://localhost:5280
+
+### Center details (GET, query string)
+GET {{LisBackend_HostAddress}}/api/Admin/centerMaster?centerId=1&isActive=1
+Accept: application/json
+
+### Search centers (HTTP QUERY, filters in body). Every field is optional.
+QUERY {{LisBackend_HostAddress}}/api/Admin/searchCenterMaster
+Content-Type: application/json
+Accept: application/json
+
+{
+  "fromDate": "2026-11-01",
+  "toDate": "2026-11-30",
+  "centerName": "vns",
+  "centerCode": "gwt",
+  "isActive": 1,
+  "address": "varan",
+  "pincode": "2210",
+  "centerType": 1,
+  "email": "demo",
+  "contact": "98765"
+}
+
+### Create (centerId 0) or update (centerId > 0) a center
+POST {{LisBackend_HostAddress}}/api/Admin/createUpdateCenterMaster
+Content-Type: application/json
+
+{
+  "centerId": 0,
+  "centerName": "New Center",
+  "centerCode": "NEW001",
+  "centerType": 2,
+  "homeCenterId": 1,
+  "isActive": 1
+}
+
+### Create (userId 0) or update (userId > 0) a user.
+### loginType = PickListMaster id (3 = withoutOTP, 4 = withOTP). On update, empty password = keep it.
+POST {{LisBackend_HostAddress}}/api/Admin/createUpdateUserMaster
+Content-Type: application/json
+
+{
+  "userId": 0,
+  "name": "Prabhat Trivedi",
+  "userName": "prabhat.t",
+  "gender": "Male",
+  "dob": "1996-04-18",
+  "contact": "9876543210",
+  "email": "prabhat@gmail.com",
+  "address": "Varanasi",
+  "isActive": 1,
+  "isMultiLogin": 0,
+  "activeInCenters": "1",
+  "loginType": 4,
+  "password": "secret123",
+  "profilePassword": ""
+}
+
+### Users (GET, query string). Both filters optional.
+GET {{LisBackend_HostAddress}}/api/Admin/getUserMaster?userId=1&isActive=1
+Accept: application/json
+
+### Search users (HTTP QUERY, filters in body). Every field is optional.
+QUERY {{LisBackend_HostAddress}}/api/Admin/searchUserMaster
+Content-Type: application/json
+Accept: application/json
+
+{
+  "fromDate": "2026-11-01",
+  "toDate": "2026-11-30",
+  "name": "prab",
+  "userName": "prab",
+  "gender": "Male",
+  "contact": "9430",
+  "email": "example",
+  "address": "varan",
+  "isActive": 1,
+  "loginType": 3,
+  "isMultiLogin": 0
+}
+
+### Activate / deactivate a user
+PATCH {{LisBackend_HostAddress}}/api/Admin/updateUserMasterStatus?userId=1&isActive=1
+
+### Activate / deactivate a center
+PATCH {{LisBackend_HostAddress}}/api/Admin/updateCenterMasterStatus?centerId=1&isActive=1
+
+###
+
+### Rate lists (GET, query string). Every filter optional.
+GET {{LisBackend_HostAddress}}/api/Admin/getRateListMaster?centerId=1&isActive=1
+Accept: application/json
+
+### Create (rateListId 0) or update (rateListId > 0) a rate list of a center.
+### rateListName is unique per center; isActive is set here (no separate status API).
+POST {{LisBackend_HostAddress}}/api/Admin/createUpdateRateListMaster
+Content-Type: application/json
+
+{
+  "rateListId": 0,
+  "rateListName": "CASH",
+  "centerId": 1,
+  "isActive": 1
+}
+
+### Payment modes (GET, query string). Every filter optional.
+GET {{LisBackend_HostAddress}}/api/Admin/getPaymentModeMaster?centerId=1&isActive=1
+Accept: application/json
+
+### Create (paymentModeId 0) or update (paymentModeId > 0) a payment mode of a center.
+### paymentModeTypeId = PickListMaster id (getPickListMaster?fieldName=payModeType).
+### paymentModeName is unique per center; isRefundAllowed / isActive are 1 / 0.
+POST {{LisBackend_HostAddress}}/api/Admin/createUpdatePaymentModeMaster
+Content-Type: application/json
+
+{
+  "paymentModeId": 0,
+  "centerId": 1,
+  "paymentModeName": "UPI",
+  "paymentModeTypeId": 12,
+  "isRefundAllowed": 1,
+  "isActive": 1
+}
+
+### LOGIN 1: user name + password -> branches, loginType, isMultiLogin, activeSessions
+POST {{LisBackend_HostAddress}}/api/User/getLoginBranches
+Content-Type: application/json
+
+{ "userName": "prabhat", "password": "secret123" }
+
+### Force logout (only when the user chooses it on the login page): ends all live sessions
+POST {{LisBackend_HostAddress}}/api/User/forceLogout
+Content-Type: application/json
+
+{ "userName": "prabhat", "password": "secret123" }
+
+### LOGIN 2 (isOtpRequired only): OTP to the registered mobile (Development: returned in data.otp)
+POST {{LisBackend_HostAddress}}/api/User/sendLoginOtp
+Content-Type: application/json
+
+{ "userName": "prabhat", "password": "secret123", "centerId": 1 }
+
+### LOGIN 3: 409 = single-login user still logged in elsewhere -> POST forceLogout first (user's choice), then retry
+POST {{LisBackend_HostAddress}}/api/User/userLogin
+Content-Type: application/json
+
+{
+  "userName": "prabhat",
+  "password": "secret123",
+  "centerId": 1,
+  "otp": "123456",
+  "latitude": 25.3176,
+  "longitude": 82.9739,
+  "location": "Varanasi, Uttar Pradesh, India"
+}
+
+### New access token (rotates the refresh token)
+POST {{LisBackend_HostAddress}}/api/User/refreshToken
+Content-Type: application/json
+
+{ "sessionId": "00000000-0000-0000-0000-000000000000", "refreshToken": "<refreshToken>" }
+
+### Log out the token's session (sessionId + userId from the token)
+POST {{LisBackend_HostAddress}}/api/User/userLogout
+Authorization: Bearer <accessToken>
