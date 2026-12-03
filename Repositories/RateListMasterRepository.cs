@@ -27,6 +27,18 @@ public class RateListMasterRepository : IRateListMasterRepository
             commandType: CommandType.StoredProcedure);
     }
 
+    public async Task<IEnumerable<RateListDropdownDto>> GetRateListDropdownAsync(int centerId)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("@CenterId", centerId, DbType.Int32);
+
+        using var connection = _db.CreateConnection();
+        return await connection.QueryAsync<RateListDropdownDto>(
+            "dbo.usp_GetRateListDropdown",
+            parameters,
+            commandType: CommandType.StoredProcedure);
+    }
+
     public async Task<RateListSaveResultDto> CreateUpdateRateListAsync(CreateUpdateRateListMasterDto request, string? modifiedBy)
     {
         var parameters = new DynamicParameters();
