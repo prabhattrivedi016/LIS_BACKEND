@@ -30,6 +30,19 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserMasterRepository, UserMasterRepository>();
         services.AddScoped<IRateListMasterRepository, RateListMasterRepository>();
         services.AddScoped<IPaymentModeMasterRepository, PaymentModeMasterRepository>();
+        services.AddScoped<ISequenceMasterRepository, SequenceMasterRepository>();
+        services.AddScoped<ISalesMasterRepository, SalesMasterRepository>();
+        services.AddScoped<IPanelMasterRepository, PanelMasterRepository>();
+        services.AddScoped<ICenterSettingsMasterRepository, CenterSettingsMasterRepository>();
+        services.AddScoped<IRoleMasterRepository, RoleMasterRepository>();
+        services.AddScoped<IDoctorOptionRepository, DoctorOptionRepository>();
+        services.AddScoped<IDoctorMasterRepository, DoctorMasterRepository>();
+        services.AddScoped<IProMasterRepository, ProMasterRepository>();
+        services.AddScoped<IReferDoctorMasterRepository, ReferDoctorMasterRepository>();
+        services.AddScoped<IUserGroupMasterRepository, UserGroupMasterRepository>();
+        services.AddScoped<IReferLabMasterRepository, ReferLabMasterRepository>();
+        services.AddScoped<IFieldBoyMasterRepository, FieldBoyMasterRepository>();
+        services.AddScoped<ICollectionAreaMasterRepository, CollectionAreaMasterRepository>();
 
         // Services
         services.AddScoped<ICenterMasterService, CenterMasterService>();
@@ -37,6 +50,19 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserMasterService, UserMasterService>();
         services.AddScoped<IRateListMasterService, RateListMasterService>();
         services.AddScoped<IPaymentModeMasterService, PaymentModeMasterService>();
+        services.AddScoped<ISequenceMasterService, SequenceMasterService>();
+        services.AddScoped<ISalesMasterService, SalesMasterService>();
+        services.AddScoped<IPanelMasterService, PanelMasterService>();
+        services.AddScoped<ICenterSettingsMasterService, CenterSettingsMasterService>();
+        services.AddScoped<IRoleMasterService, RoleMasterService>();
+        services.AddScoped<IDoctorOptionService, DoctorOptionService>();
+        services.AddScoped<IDoctorMasterService, DoctorMasterService>();
+        services.AddScoped<IProMasterService, ProMasterService>();
+        services.AddScoped<IReferDoctorMasterService, ReferDoctorMasterService>();
+        services.AddScoped<IUserGroupMasterService, UserGroupMasterService>();
+        services.AddScoped<IReferLabMasterService, ReferLabMasterService>();
+        services.AddScoped<IFieldBoyMasterService, FieldBoyMasterService>();
+        services.AddScoped<ICollectionAreaMasterService, CollectionAreaMasterService>();
 
         // Login (api/User): sessions, OTP over SMS, JWT tokens
         services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));

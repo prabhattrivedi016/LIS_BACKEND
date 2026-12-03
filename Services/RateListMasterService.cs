@@ -19,6 +19,15 @@ public class RateListMasterService : IRateListMasterService
     public Task<IEnumerable<RateListMasterDto>> GetRateListMasterAsync(RateListMasterQueryDto query) =>
         _repository.GetRateListMasterAsync(query);
 
+    public async Task<IEnumerable<RateListDropdownDto>?> GetActiveBranchRateListsAsync()
+    {
+        // The branch always comes from the token, never from the client.
+        if (_currentUser.CenterId is not int centerId)
+            return null;
+
+        return await _repository.GetRateListDropdownAsync(centerId);
+    }
+
     public async Task<RateListSaveResultDto> CreateUpdateRateListAsync(CreateUpdateRateListMasterDto request)
     {
         // Trim so " CASH " and "CASH" are treated as the same name.

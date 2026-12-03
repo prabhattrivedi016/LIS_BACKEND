@@ -1,6 +1,7 @@
 ﻿using LisBackend.Extensions;
 using LisBackend.Models.Common;
 using LisBackend.Models.DTOs.Login;
+using LisBackend.Models.DTOs.RoleMaster;
 using LisBackend.Services;
 using LisBackend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -24,8 +25,13 @@ namespace LisBackend.Controllers;
 public class UserController : ControllerBase
 {
     private readonly ILoginService _loginService;
+    private readonly IRoleMasterService _roleService;
 
-    public UserController(ILoginService loginService) => _loginService = loginService;
+    public UserController(ILoginService loginService, IRoleMasterService roleService)
+    {
+        _loginService = loginService;
+        _roleService = roleService;
+    }
 
 
 
@@ -117,5 +123,22 @@ public class UserController : ControllerBase
             _ => StatusCodes.Status400BadRequest
         };
         return StatusCode(status, body);
+    }
+
+    /// <summary>
+    /// Header role picker: the roles the logged-in user (Bearer token) can pick in a branch, using
+    /// dbo.usp_GetUserRoles — the branch's active roles (created in it or with it in mappingCenters).
+    /// faIconClass = the icon's image file.
+    /// </summary>
+    [Authorize]
+    [HttpGet("getUserRoles")]
+    public async Task<IActionResult> GetUserRoles([FromQuery] UserRolesQueryDto query)
+    {
+        var roles = (await _roleService.GetUserRolesAsync(query.CenterId!.Value))?.ToList();
+
+        if (roles is null)
+            return Unauthorized(ApiResponse<object>.Fail("No user in the access token. Please log in again."));
+
+        return Ok(ApiResponse<IEnumerable<UserRoleDto>>.Ok(roles, $"{roles.Count} role(s) found."));
     }
 }
