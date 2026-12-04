@@ -70,4 +70,18 @@ public class RoleMasterRepository : IRoleMasterRepository
             parameters,
             commandType: CommandType.StoredProcedure);
     }
+
+    public async Task<IEnumerable<RoleMasterDto>> SearchRolesAsync(SearchRoleMasterQueryDto query)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("@FromDate", SqlSearch.Date(query.FromDate), DbType.Date);
+        parameters.Add("@ToDate", SqlSearch.Date(query.ToDate), DbType.Date);
+        parameters.Add("@RoleName", SqlSearch.Like(query.RoleName), DbType.AnsiString, size: 50);
+        parameters.Add("@CenterId", query.CenterId, DbType.Int32);
+        parameters.Add("@IsActive", SqlSearch.Bit(query.IsActive), DbType.Boolean);
+
+        using var connection = _db.CreateConnection();
+        return await connection.QueryAsync<RoleMasterDto>(
+            "dbo.usp_SearchRoleMaster", parameters, commandType: CommandType.StoredProcedure);
+    }
 }

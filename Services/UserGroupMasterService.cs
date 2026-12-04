@@ -45,4 +45,7 @@ public class UserGroupMasterService : IUserGroupMasterService
 
         return _repository.SaveUserGroupMappingAsync(request, _currentUser.UserName);
     }
+
+    public Task<IEnumerable<UserGroupMasterDto>> SearchUserGroupsAsync(SearchUserGroupMasterQueryDto query) =>
+        _repository.SearchUserGroupsAsync(query);
 }

@@ -11,4 +11,7 @@ public interface IReferDoctorMasterService
     /// refer doctor of the center has the same name and contact.
     /// </summary>
     Task<ReferDoctorSaveResultDto> CreateUpdateReferDoctorAsync(CreateUpdateReferDoctorMasterDto request);
+
+    /// <summary>Search (HTTP QUERY); every filter is optional.</summary>
+    Task<IEnumerable<ReferDoctorMasterDto>> SearchReferDoctorsAsync(SearchReferDoctorMasterQueryDto query);
 }

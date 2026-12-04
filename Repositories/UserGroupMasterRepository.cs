@@ -51,4 +51,19 @@ public class UserGroupMasterRepository : IUserGroupMasterRepository
         return await connection.QuerySingleAsync<UserGroupMappingResultDto>(
             "dbo.usp_SaveUserGroupMapping", parameters, commandType: CommandType.StoredProcedure);
     }
+
+    public async Task<IEnumerable<UserGroupMasterDto>> SearchUserGroupsAsync(SearchUserGroupMasterQueryDto query)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("@CenterId", query.CenterId, DbType.Int32);
+        parameters.Add("@FromDate", SqlSearch.Date(query.FromDate), DbType.Date);
+        parameters.Add("@ToDate", SqlSearch.Date(query.ToDate), DbType.Date);
+        parameters.Add("@GroupName", SqlSearch.Like(query.GroupName), DbType.AnsiString, size: 50);
+        parameters.Add("@UserId", query.UserId, DbType.Int32);
+        parameters.Add("@IsActive", SqlSearch.Bit(query.IsActive), DbType.Boolean);
+
+        using var connection = _db.CreateConnection();
+        return await connection.QueryAsync<UserGroupMasterDto>(
+            "dbo.usp_SearchUserGroupMaster", parameters, commandType: CommandType.StoredProcedure);
+    }
 }

@@ -54,4 +54,7 @@ public class RoleMasterService : IRoleMasterService
             .ToList();
         return list.Count == 0 ? null : string.Join(',', list);
     }
+
+    public Task<IEnumerable<RoleMasterDto>> SearchRolesAsync(SearchRoleMasterQueryDto query) =>
+        _repository.SearchRolesAsync(query);
 }

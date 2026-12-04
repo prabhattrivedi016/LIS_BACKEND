@@ -15,4 +15,8 @@ public interface IRoleMasterService
     Task<IEnumerable<FaIconMasterDto>> GetFaIconMasterAsync(FaIconMasterQueryDto query);
 
     /// <summary>The logged-in user's roles in a branch (null when the token has no user).</summary>
-    Task<IEnumerable<UserRoleDto>?> GetUserRolesAsync(int centerId);}
+    Task<IEnumerable<UserRoleDto>?> GetUserRolesAsync(int centerId);
+
+    /// <summary>Search (HTTP QUERY); every filter is optional.</summary>
+    Task<IEnumerable<RoleMasterDto>> SearchRolesAsync(SearchRoleMasterQueryDto query);
+}

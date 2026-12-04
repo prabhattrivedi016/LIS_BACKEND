@@ -1,3 +1,4 @@
+using LisBackend.Data;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 
@@ -112,4 +113,30 @@ public class ReferDoctorSaveResultDto
 {
     public ReferDoctorSaveStatus Result { get; set; }
     public int ReferDoctorId { get; set; }
+}
+
+/// <summary>
+/// JSON body for QUERY /api/Admin/searchReferDoctorMaster. Every filter is optional.
+/// centerId = that center's refer doctors; doctorName, contact, clinicName = contains;
+/// proId, isActive = exact; fromDate / toDate filter on createdOn.
+/// </summary>
+public class SearchReferDoctorMasterQueryDto : CreatedOnSearchDto
+{
+    [Range(1, int.MaxValue, ErrorMessage = "centerId must be a positive number.")]
+    public int? CenterId { get; set; }
+
+    [MaxLength(100, ErrorMessage = "doctorName can be at most 100 characters.")]
+    public string? DoctorName { get; set; }
+
+    [MaxLength(10, ErrorMessage = "contact can be at most 10 characters.")]
+    public string? Contact { get; set; }
+
+    [MaxLength(150, ErrorMessage = "clinicName can be at most 150 characters.")]
+    public string? ClinicName { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "proId must be a positive number.")]
+    public int? ProId { get; set; }
+
+    [Range(0, 1, ErrorMessage = "isActive must be 1 (active) or 0 (inactive).")]
+    public int? IsActive { get; set; }
 }

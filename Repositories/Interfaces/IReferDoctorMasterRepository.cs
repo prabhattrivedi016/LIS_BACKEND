@@ -9,4 +9,7 @@ public interface IReferDoctorMasterRepository
 
     /// <summary>Runs dbo.usp_CreateUpdateReferDoctorMaster. ReferDoctorId 0 = create, otherwise update.</summary>
     Task<ReferDoctorSaveResultDto> CreateUpdateReferDoctorAsync(CreateUpdateReferDoctorMasterDto request, string? modifiedBy);
+
+    /// <summary>Runs dbo.usp_SearchReferDoctorMaster. Null filters mean "not applied".</summary>
+    Task<IEnumerable<ReferDoctorMasterDto>> SearchReferDoctorsAsync(SearchReferDoctorMasterQueryDto query);
 }

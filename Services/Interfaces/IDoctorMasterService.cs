@@ -12,4 +12,7 @@ public interface IDoctorMasterService
     /// center has the same name and contact.
     /// </summary>
     Task<DoctorSaveResultDto> CreateUpdateDoctorAsync(CreateUpdateDoctorMasterDto request);
+
+    /// <summary>Search (HTTP QUERY); every filter is optional.</summary>
+    Task<IEnumerable<DoctorMasterDto>> SearchDoctorsAsync(SearchDoctorMasterQueryDto query);
 }

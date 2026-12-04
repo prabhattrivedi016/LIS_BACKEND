@@ -39,4 +39,7 @@ public class ReferDoctorMasterService : IReferDoctorMasterService
 
     private static string? BlankToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public Task<IEnumerable<ReferDoctorMasterDto>> SearchReferDoctorsAsync(SearchReferDoctorMasterQueryDto query) =>
+        _repository.SearchReferDoctorsAsync(query);
 }

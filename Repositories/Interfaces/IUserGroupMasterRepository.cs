@@ -12,4 +12,7 @@ public interface IUserGroupMasterRepository
 
     /// <summary>Runs dbo.usp_SaveUserGroupMapping: replaces the group's users.</summary>
     Task<UserGroupMappingResultDto> SaveUserGroupMappingAsync(SaveUserGroupMappingDto request, string? modifiedBy);
+
+    /// <summary>Runs dbo.usp_SearchUserGroupMaster. Null filters mean "not applied".</summary>
+    Task<IEnumerable<UserGroupMasterDto>> SearchUserGroupsAsync(SearchUserGroupMasterQueryDto query);
 }

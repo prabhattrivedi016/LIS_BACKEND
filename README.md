@@ -26,7 +26,7 @@ Backend API for a **Laboratory Information System (LIS)**, built with **ASP.NET 
 ## Prerequisites
 
 - .NET 8 SDK
-- SQL Server (local instance) with a `LISDB` database
+- SQL Server (local instance; the `LISDB` database is created by `Database\Deploy.ps1`)
 - `sqlcmd` (for deploying migrations and stored procedures)
 - Docker (for Redis) — or any Redis on `localhost:6379`
 
@@ -47,16 +47,21 @@ docker run -d --name redis-server -p 6379:6379 redis
 
 ### 3. Create the database objects
 
-Run the migrations in order, then every stored procedure:
+One script creates the database (if missing), runs every migration in order, then every
+stored procedure, and stops at the first error:
 
 ```powershell
-Get-ChildItem Database\Migrations\*.sql | Sort-Object Name | ForEach-Object {
-    sqlcmd -S localhost -E -d LISDB -C -b -i $_.FullName
-}
-Get-ChildItem Database\StoredProcedures\*.sql | ForEach-Object {
-    sqlcmd -S localhost -E -d LISDB -C -b -i $_.FullName
-}
+# new system: also creates the first center + admin user (only while UserMaster is empty)
+powershell -ExecutionPolicy Bypass -File .\Database\Deploy.ps1 -AdminUserName admin -AdminPassword '<strong password>'
+
+# existing system, after every pull
+powershell -ExecutionPolicy Bypass -File .\Database\Deploy.ps1
 ```
+
+Options: `-Server 'HOST\INSTANCE'`, `-Database LISDB`, `-SqlUser` / `-SqlPassword` (SQL login instead
+of Windows login), `-CenterName 'Main Center'`. `000_Baseline.sql` creates the original tables
+(`CenterMaster`, `UserMaster`, `PickListMaster`, `UserFavoriteRoleMaster`) and the pick-list values.
+If the connection string is not `localhost` / `LISDB`, change `ConnectionStrings:LISDB` in `appsettings.json`.
 
 Migrations are numbered (`NNN_Description.sql`) and re-runnable; stored procedures use `CREATE OR ALTER`.
 

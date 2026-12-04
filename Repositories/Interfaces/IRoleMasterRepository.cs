@@ -14,4 +14,8 @@ public interface IRoleMasterRepository
     Task<IEnumerable<FaIconMasterDto>> GetFaIconMasterAsync(FaIconMasterQueryDto query);
 
     /// <summary>Runs dbo.usp_GetUserRoles: the branch's active roles with the user's favourites.</summary>
-    Task<IEnumerable<UserRoleDto>> GetUserRolesAsync(int userId, int centerId);}
+    Task<IEnumerable<UserRoleDto>> GetUserRolesAsync(int userId, int centerId);
+
+    /// <summary>Runs dbo.usp_SearchRoleMaster. Null filters mean "not applied".</summary>
+    Task<IEnumerable<RoleMasterDto>> SearchRolesAsync(SearchRoleMasterQueryDto query);
+}

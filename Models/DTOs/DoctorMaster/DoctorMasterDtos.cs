@@ -1,3 +1,4 @@
+using LisBackend.Data;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 
@@ -198,4 +199,36 @@ public class DoctorSaveResultDto
 {
     public DoctorSaveStatus Result { get; set; }
     public int DoctorId { get; set; }
+}
+
+/// <summary>
+/// JSON body for QUERY /api/Admin/searchDoctorMaster. Every filter is optional.
+/// centerId = doctors created in that center or active in it; doctorName, contact, email = contains;
+/// gender, specializationId, departmentId, isActive = exact; fromDate / toDate filter on createdOn.
+/// </summary>
+public class SearchDoctorMasterQueryDto : CreatedOnSearchDto
+{
+    [Range(1, int.MaxValue, ErrorMessage = "centerId must be a positive number.")]
+    public int? CenterId { get; set; }
+
+    [MaxLength(100, ErrorMessage = "doctorName can be at most 100 characters.")]
+    public string? DoctorName { get; set; }
+
+    [MaxLength(10, ErrorMessage = "contact can be at most 10 characters.")]
+    public string? Contact { get; set; }
+
+    [MaxLength(150, ErrorMessage = "email can be at most 150 characters.")]
+    public string? Email { get; set; }
+
+    [MaxLength(10, ErrorMessage = "gender can be at most 10 characters.")]
+    public string? Gender { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "specializationId must be a positive number.")]
+    public int? SpecializationId { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "departmentId must be a positive number.")]
+    public int? DepartmentId { get; set; }
+
+    [Range(0, 1, ErrorMessage = "isActive must be 1 (active) or 0 (inactive).")]
+    public int? IsActive { get; set; }
 }

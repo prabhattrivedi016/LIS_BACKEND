@@ -1,3 +1,4 @@
+using LisBackend.Data;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 
@@ -114,4 +115,24 @@ public class UserGroupMappingResultDto
 {
     public UserGroupMappingStatus Result { get; set; }
     public int GroupId { get; set; }
+}
+
+/// <summary>
+/// JSON body for QUERY /api/Admin/searchUserGroupMaster. Every filter is optional.
+/// centerId = that center's groups; groupName = contains; userId = groups the user is mapped to;
+/// isActive = exact; fromDate / toDate filter on createdOn.
+/// </summary>
+public class SearchUserGroupMasterQueryDto : CreatedOnSearchDto
+{
+    [Range(1, int.MaxValue, ErrorMessage = "centerId must be a positive number.")]
+    public int? CenterId { get; set; }
+
+    [MaxLength(50, ErrorMessage = "groupName can be at most 50 characters.")]
+    public string? GroupName { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "userId must be a positive number.")]
+    public int? UserId { get; set; }
+
+    [Range(0, 1, ErrorMessage = "isActive must be 1 (active) or 0 (inactive).")]
+    public int? IsActive { get; set; }
 }
