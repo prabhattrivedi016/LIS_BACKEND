@@ -12,4 +12,7 @@ public interface IDoctorMasterRepository
     /// passwordHash is already hashed; null on update = keep the current one.
     /// </summary>
     Task<DoctorSaveResultDto> CreateUpdateDoctorAsync(CreateUpdateDoctorMasterDto request, string? passwordHash, string? modifiedBy);
+
+    /// <summary>Runs dbo.usp_SearchDoctorMaster. Null filters mean "not applied".</summary>
+    Task<IEnumerable<DoctorMasterDto>> SearchDoctorsAsync(SearchDoctorMasterQueryDto query);
 }

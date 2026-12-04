@@ -1,10 +1,14 @@
 using LisBackend.Extensions;
 using LisBackend.Models.Common;
+using LisBackend.Models.DTOs.CenterConfiguration;
 using LisBackend.Models.DTOs.CenterMaster;
 using LisBackend.Models.DTOs.CenterSettingsMaster;
 using LisBackend.Models.DTOs.CollectionAreaMaster;
+using LisBackend.Models.DTOs.DepartmentMaster;
+using LisBackend.Models.DTOs.DiscountApprovalMaster;
 using LisBackend.Models.DTOs.DoctorMaster;
 using LisBackend.Models.DTOs.FieldBoyMaster;
+using LisBackend.Models.DTOs.Navigation;
 using LisBackend.Models.DTOs.PanelMaster;
 using LisBackend.Models.DTOs.PaymentModeMaster;
 using LisBackend.Models.DTOs.ProMaster;
@@ -14,6 +18,7 @@ using LisBackend.Models.DTOs.ReferLabMaster;
 using LisBackend.Models.DTOs.RoleMaster;
 using LisBackend.Models.DTOs.SalesMaster;
 using LisBackend.Models.DTOs.SequenceMaster;
+using LisBackend.Models.DTOs.UserAuthorization;
 using LisBackend.Models.DTOs.UserGroupMaster;
 using LisBackend.Models.DTOs.UserMaster;
 using LisBackend.Services.Interfaces;
@@ -49,6 +54,11 @@ public class AdminController : ControllerBase
     private readonly IReferLabMasterService _referLabService;
     private readonly IFieldBoyMasterService _fieldBoyService;
     private readonly ICollectionAreaMasterService _collectionAreaService;
+    private readonly IDepartmentMasterService _departmentService;
+    private readonly IDiscountApprovalMasterService _discountApprovalService;
+    private readonly INavigationService _navigationService;
+    private readonly IUserAuthorizationService _userAuthorizationService;
+    private readonly ICenterConfigurationService _centerConfigurationService;
 
     public AdminController(
         ICenterMasterService centerService,
@@ -67,7 +77,12 @@ public class AdminController : ControllerBase
         IUserGroupMasterService userGroupService,
         IReferLabMasterService referLabService,
         IFieldBoyMasterService fieldBoyService,
-        ICollectionAreaMasterService collectionAreaService)
+        ICollectionAreaMasterService collectionAreaService,
+        IDepartmentMasterService departmentService,
+        IDiscountApprovalMasterService discountApprovalService,
+        INavigationService navigationService,
+        IUserAuthorizationService userAuthorizationService,
+        ICenterConfigurationService centerConfigurationService)
     {
         _centerService = centerService;
         _userService = userService;
@@ -86,6 +101,11 @@ public class AdminController : ControllerBase
         _referLabService = referLabService;
         _fieldBoyService = fieldBoyService;
         _collectionAreaService = collectionAreaService;
+        _departmentService = departmentService;
+        _discountApprovalService = discountApprovalService;
+        _navigationService = navigationService;
+        _userAuthorizationService = userAuthorizationService;
+        _centerConfigurationService = centerConfigurationService;
     }
 
 
@@ -160,6 +180,54 @@ public class AdminController : ControllerBase
             CenterSaveStatus.InvalidHomeCenter => BadRequest(ApiResponse<object>.Fail($"Home center {request.HomeCenterId} is not another existing center.")),
             _ => StatusCode(StatusCodes.Status500InternalServerError,
                     ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateCenterMaster."))
+        };
+    }
+
+    /// <summary>
+    /// Center Configuration: the center's extra settings (GSTIN, max discount, round-off, back-date booking,
+    /// home collection, WhatsApp, auto-send report, critical value alert + mobile, print switches, watermark,
+    /// footer note) and its working hours, using dbo.usp_GetCenterConfiguration. data = null when nothing is saved.
+    /// (Rate type, owner, PAN, amounts, sequences and access flags are getCenterSetting.)
+    /// </summary>
+    [HttpGet("getCenterConfiguration")]
+    public async Task<IActionResult> GetCenterConfiguration([FromQuery] CenterConfigurationQueryDto query)
+    {
+        var configuration = await _centerConfigurationService.GetAsync(query.CenterId!.Value);
+        return Ok(ApiResponse<CenterConfigurationDto?>.Ok(configuration,
+            configuration is null ? "Nothing saved for this center yet." : "Center configuration found."));
+    }
+
+    /// <summary>
+    /// Creates or updates a center's configuration and working hours using dbo.usp_SaveCenterConfiguration
+    /// (one row per center; workingHours replaces the days sent, dayOfWeek 1 = Monday). Flags 1 / 0.
+    /// 400 unknown center or invalid working hours.
+    /// </summary>
+    [HttpPost("saveCenterConfiguration")]
+    public async Task<IActionResult> SaveCenterConfiguration([FromBody] CenterConfigurationDto request)
+    {
+        var result = await _centerConfigurationService.SaveAsync(request);
+        return result switch
+        {
+            1 => Ok(ApiResponse<object>.Ok(null, "Center configuration saved successfully.")),
+            2 => Ok(ApiResponse<object>.Ok(null, "Center configuration updated successfully.")),
+            -1 => BadRequest(ApiResponse<object>.Fail($"Center {request.CenterId} does not exist.")),
+            _ => BadRequest(ApiResponse<object>.Fail("Working hours are not valid: an open day must close after it opens."))
+        };
+    }
+
+    /// <summary>
+    /// Center Configuration > Users: the users who can log in to the center, using dbo.usp_SaveCenterUserMapping
+    /// (adds the center to their activeInCenters and removes it from everyone else). 400 unknown center / user.
+    /// </summary>
+    [HttpPost("saveCenterUserMapping")]
+    public async Task<IActionResult> SaveCenterUserMapping([FromBody] SaveCenterUserMappingDto request)
+    {
+        var result = await _centerConfigurationService.SaveUserMappingAsync(request);
+        return result switch
+        {
+            1 => Ok(ApiResponse<object>.Ok(null, $"{request.UserIds?.Count ?? 0} user(s) mapped to the center.")),
+            -1 => BadRequest(ApiResponse<object>.Fail($"Center {request.CenterId} does not exist.")),
+            _ => BadRequest(ApiResponse<object>.Fail("userIds has a user that does not exist."))
         };
     }
 
@@ -902,6 +970,238 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>
+    /// Gets discount approvals (Discount Approval Master) with their mapped centers using
+    /// dbo.usp_GetDiscountApprovalMaster. Filters are optional: discountApprovalId,
+    /// centerId (the approvals mapped to that center), isActive (1 / 0).
+    /// </summary>
+    [HttpGet("getDiscountApprovalMaster")]
+    public async Task<IActionResult> GetDiscountApprovalMaster([FromQuery] DiscountApprovalMasterQueryDto query)
+    {
+        var approvals = (await _discountApprovalService.GetDiscountApprovalMasterAsync(query)).ToList();
+
+        if (query.DiscountApprovalId.HasValue && approvals.Count == 0)
+            return NotFound(ApiResponse<object>.Fail($"Discount approval {query.DiscountApprovalId} not found."));
+
+        return Ok(ApiResponse<IEnumerable<DiscountApprovalMasterDto>>.Ok(
+            approvals, $"{approvals.Count} discount approval(s) found."));
+    }
+
+    /// <summary>
+    /// Creates or updates a discount approval and its center mapping using
+    /// dbo.usp_CreateUpdateDiscountApprovalMaster. discountApprovalId = 0 creates, &gt; 0 updates (404 unknown).
+    /// discountApprovalName is unique (409). centerIds: at least one existing center (400); it replaces
+    /// the mapping. isActive: 1 / 0, from the Status field of the form (there is no status API).
+    /// </summary>
+    [HttpPost("createUpdateDiscountApprovalMaster")]
+    public async Task<IActionResult> CreateUpdateDiscountApprovalMaster(
+        [FromBody] CreateUpdateDiscountApprovalMasterDto request)
+    {
+        var result = await _discountApprovalService.CreateUpdateDiscountApprovalAsync(request);
+        var data = new { discountApprovalId = result.DiscountApprovalId };
+
+        return result.Result switch
+        {
+            DiscountApprovalSaveStatus.Created => Ok(ApiResponse<object>.Ok(data, "Discount approval created successfully.")),
+            DiscountApprovalSaveStatus.Updated => Ok(ApiResponse<object>.Ok(data, "Discount approval updated successfully.")),
+            DiscountApprovalSaveStatus.NotFound => NotFound(ApiResponse<object>.Fail($"Discount approval {request.DiscountApprovalId} not found.")),
+            DiscountApprovalSaveStatus.InvalidCenter => BadRequest(ApiResponse<object>.Fail("centerIds has a center that does not exist.")),
+            _ => StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateDiscountApprovalMaster."))
+        };
+    }
+
+    // ---------------- Navigation Pane (as in HIS) ----------------
+
+    /// <summary>
+    /// Font Awesome icons for navigation tabs (Navigation Pane > Add / Update Tab) using dbo.usp_GetFaIconList.
+    /// iconClass = the "fa-solid fa-..." class. isActive: 1 / 0 (optional). Role icons are getFaIconMaster.
+    /// </summary>
+    [HttpGet("getFaIconList")]
+    public async Task<IActionResult> GetFaIconList([FromQuery] FaIconListQueryDto query)
+    {
+        var icons = (await _navigationService.GetFaIconListAsync(query)).ToList();
+        return Ok(ApiResponse<IEnumerable<FaIconListDto>>.Ok(icons, $"{icons.Count} icon(s) found."));
+    }
+
+    /// <summary>
+    /// Navigation tabs (every tab, active or not) in Tab Ordering order using dbo.usp_GetNavigationTabMaster.
+    /// Filters are optional: tabId, isActive (1 / 0).
+    /// </summary>
+    [HttpGet("getNavigationTabMaster")]
+    public async Task<IActionResult> GetNavigationTabMaster([FromQuery] NavigationTabQueryDto query)
+    {
+        var tabs = (await _navigationService.GetTabsAsync(query)).ToList();
+
+        if (query.TabId.HasValue && tabs.Count == 0)
+            return NotFound(ApiResponse<object>.Fail($"Tab {query.TabId} not found."));
+
+        return Ok(ApiResponse<IEnumerable<NavigationTabDto>>.Ok(tabs, $"{tabs.Count} tab(s) found."));
+    }
+
+    /// <summary>
+    /// Creates or updates a navigation tab using dbo.usp_CreateUpdateNavigationTabMaster.
+    /// tabId = 0 creates (added as the last tab), &gt; 0 updates (404 unknown). tabName max 30, unique (409).
+    /// faIconId = an active icon from getFaIconList (400 otherwise; its class is copied). isActive 1 / 0.
+    /// The client IP is saved as ipAddress.
+    /// </summary>
+    [HttpPost("createUpdateNavigationTabMaster")]
+    public async Task<IActionResult> CreateUpdateNavigationTabMaster([FromBody] CreateUpdateNavigationTabDto request)
+    {
+        var result = await _navigationService.CreateUpdateTabAsync(request, HttpContext.GetClientIpAddress());
+        var data = new { tabId = result.TabId };
+
+        return result.Result switch
+        {
+            NavigationTabSaveStatus.Created => Ok(ApiResponse<object>.Ok(data, "Tab created successfully.")),
+            NavigationTabSaveStatus.Updated => Ok(ApiResponse<object>.Ok(data, "Tab updated successfully.")),
+            NavigationTabSaveStatus.NotFound => NotFound(ApiResponse<object>.Fail($"Tab {request.TabId} not found.")),
+            NavigationTabSaveStatus.InvalidIcon => BadRequest(ApiResponse<object>.Fail($"faIconId {request.FaIconId} is not an active icon.")),
+            _ => StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateNavigationTabMaster."))
+        };
+    }
+
+    /// <summary>
+    /// Navigation sub menus (every page, active or not) in Tab, then SubMenu Ordering order using
+    /// dbo.usp_GetNavigationSubMenuMaster. Filters are optional: subMenuId, tabId, isActive (1 / 0).
+    /// </summary>
+    [HttpGet("getNavigationSubMenuMaster")]
+    public async Task<IActionResult> GetNavigationSubMenuMaster([FromQuery] NavigationSubMenuQueryDto query)
+    {
+        var subMenus = (await _navigationService.GetSubMenusAsync(query)).ToList();
+
+        if (query.SubMenuId.HasValue && subMenus.Count == 0)
+            return NotFound(ApiResponse<object>.Fail($"Sub menu {query.SubMenuId} not found."));
+
+        return Ok(ApiResponse<IEnumerable<NavigationSubMenuDto>>.Ok(subMenus, $"{subMenus.Count} sub menu(s) found."));
+    }
+
+    /// <summary>
+    /// Creates or updates a navigation sub menu (page) using dbo.usp_CreateUpdateNavigationSubMenuMaster.
+    /// subMenuId = 0 creates (added as the last page of its tab), &gt; 0 updates (404 unknown; moved to another
+    /// tab = added as its last page). tabId must exist (400). subMenuName max 50, unique within the tab (409);
+    /// url = the page's route as the browser shows it ("/centerMaster": starts with /, letters, numbers, - _)
+    /// max 100, unique (409). isActive 1 / 0.
+    /// </summary>
+    [HttpPost("createUpdateNavigationSubMenuMaster")]
+    public async Task<IActionResult> CreateUpdateNavigationSubMenuMaster([FromBody] CreateUpdateNavigationSubMenuDto request)
+    {
+        var result = await _navigationService.CreateUpdateSubMenuAsync(request, HttpContext.GetClientIpAddress());
+        var data = new { subMenuId = result.SubMenuId };
+
+        return result.Result switch
+        {
+            NavigationSubMenuSaveStatus.Created => Ok(ApiResponse<object>.Ok(data, "Sub menu created successfully.")),
+            NavigationSubMenuSaveStatus.Updated => Ok(ApiResponse<object>.Ok(data, "Sub menu updated successfully.")),
+            NavigationSubMenuSaveStatus.NotFound => NotFound(ApiResponse<object>.Fail($"Sub menu {request.SubMenuId} not found.")),
+            NavigationSubMenuSaveStatus.InvalidTab => BadRequest(ApiResponse<object>.Fail($"Tab {request.TabId} does not exist.")),
+            _ => StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateNavigationSubMenuMaster."))
+        };
+    }
+
+    /// <summary>
+    /// Tab Ordering using dbo.usp_UpdateNavigationTabSequenceNo. tabIds = every tab in the new order
+    /// (sequenceNo = position). 400 when a tab is repeated or unknown.
+    /// </summary>
+    [HttpPatch("updateNavigationTabSequenceNo")]
+    public async Task<IActionResult> UpdateNavigationTabSequenceNo([FromBody] UpdateTabSequenceDto request)
+    {
+        var result = await _navigationService.UpdateTabSequenceAsync(request);
+        return result == NavigationSequenceSaveStatus.Saved
+            ? Ok(ApiResponse<object>.Ok(null, "Tab order saved successfully."))
+            : BadRequest(ApiResponse<object>.Fail("tabIds has a repeated or unknown tab."));
+    }
+
+    /// <summary>
+    /// SubMenu Ordering using dbo.usp_UpdateNavigationSubMenuSequenceNo. subMenuIds = the tab's pages in the
+    /// new order (sequenceNo = position). 404 unknown tab; 400 when a page is repeated or not in the tab.
+    /// </summary>
+    [HttpPatch("updateNavigationSubMenuSequenceNo")]
+    public async Task<IActionResult> UpdateNavigationSubMenuSequenceNo([FromBody] UpdateSubMenuSequenceDto request)
+    {
+        var result = await _navigationService.UpdateSubMenuSequenceAsync(request);
+        return result switch
+        {
+            NavigationSequenceSaveStatus.Saved => Ok(ApiResponse<object>.Ok(null, "Sub menu order saved successfully.")),
+            NavigationSequenceSaveStatus.InvalidTabOrList => NotFound(ApiResponse<object>.Fail($"Tab {request.TabId} not found.")),
+            _ => BadRequest(ApiResponse<object>.Fail($"subMenuIds has a repeated sub menu or one that is not in tab {request.TabId}."))
+        };
+    }
+
+    /// <summary>
+    /// Page Mapping: the sub menu ids a role sees in a center, using dbo.usp_GetRoleWiseMenuMapping.
+    /// </summary>
+    [HttpGet("getRoleWiseMenuMapping")]
+    public async Task<IActionResult> GetRoleWiseMenuMapping([FromQuery] RoleMenuMappingQueryDto query)
+    {
+        var ids = (await _navigationService.GetRoleMenuMappingAsync(query)).ToList();
+        return Ok(ApiResponse<IEnumerable<int>>.Ok(ids, $"{ids.Count} page(s) mapped."));
+    }
+
+    /// <summary>
+    /// Page Mapping save using dbo.usp_SaveRoleWiseMenuMapping: subMenuIds replaces the role's pages in the
+    /// center (empty = none). 400 unknown center / role / sub menu.
+    /// </summary>
+    [HttpPost("saveUpdateRoleWiseMenuMapping")]
+    public async Task<IActionResult> SaveUpdateRoleWiseMenuMapping([FromBody] SaveRoleMenuMappingDto request)
+    {
+        var result = await _navigationService.SaveRoleMenuMappingAsync(request);
+        return result switch
+        {
+            RoleMenuMappingSaveStatus.Saved => Ok(ApiResponse<object>.Ok(null, "Page mapping saved successfully.")),
+            RoleMenuMappingSaveStatus.InvalidCenter => BadRequest(ApiResponse<object>.Fail($"Center {request.CenterId} does not exist.")),
+            RoleMenuMappingSaveStatus.InvalidRole => BadRequest(ApiResponse<object>.Fail($"Role {request.RoleId} does not exist.")),
+            _ => BadRequest(ApiResponse<object>.Fail("subMenuIds has a sub menu that does not exist."))
+        };
+    }
+
+    // ---------------- User Authorization (as in HIS) ----------------
+
+    /// <summary>The user rights that can be granted, using dbo.usp_GetUserRightMaster. isActive 1 / 0 (optional).</summary>
+    [HttpGet("getUserRightMaster")]
+    public async Task<IActionResult> GetUserRightMaster([FromQuery] UserRightMasterQueryDto query)
+    {
+        var rights = (await _userAuthorizationService.GetUserRightsAsync(query)).ToList();
+        return Ok(ApiResponse<IEnumerable<UserRightDto>>.Ok(rights, $"{rights.Count} user right(s) found."));
+    }
+
+    /// <summary>
+    /// The granted ids of one User Authorization section using dbo.usp_GetUserAuthorization.
+    /// section = roles | pageAccess | userRights; typeId 1 = User Wise (targetId = userId),
+    /// 2 = Group Wise (targetId = groupId); roleId = the role pageAccess / userRights apply to, 0 or
+    /// missing = every role (ignored for roles).
+    /// </summary>
+    [HttpGet("getUserAuthorization")]
+    public async Task<IActionResult> GetUserAuthorization([FromQuery] UserAuthorizationKeyDto query)
+    {
+        var ids = (await _userAuthorizationService.GetGrantsAsync(query)).ToList();
+        return Ok(ApiResponse<IEnumerable<int>>.Ok(ids, $"{ids.Count} item(s) granted."));
+    }
+
+    /// <summary>
+    /// Saves one User Authorization section using dbo.usp_SaveUserAuthorization: itemIds (role, sub menu or
+    /// user right ids) replaces the grants (empty = none). Same key as getUserAuthorization.
+    /// 400 unknown center, user / group (a group must belong to the center), role or item.
+    /// </summary>
+    [HttpPost("saveUserAuthorization")]
+    public async Task<IActionResult> SaveUserAuthorization([FromBody] SaveUserAuthorizationDto request)
+    {
+        var result = await _userAuthorizationService.SaveGrantsAsync(request);
+        return result switch
+        {
+            UserAuthorizationSaveStatus.Saved => Ok(ApiResponse<object>.Ok(null, "Authorization saved successfully.")),
+            UserAuthorizationSaveStatus.InvalidCenter => BadRequest(ApiResponse<object>.Fail($"Center {request.CenterId} does not exist.")),
+            UserAuthorizationSaveStatus.InvalidTarget => BadRequest(ApiResponse<object>.Fail(request.TypeId == 1
+                ? $"User {request.TargetId} does not exist."
+                : $"User group {request.TargetId} is not a group of center {request.CenterId}.")),
+            UserAuthorizationSaveStatus.InvalidRole => BadRequest(ApiResponse<object>.Fail($"Role {request.RoleId} does not exist.")),
+            UserAuthorizationSaveStatus.UnknownItem => BadRequest(ApiResponse<object>.Fail("itemIds has an id that does not exist.")),
+            _ => BadRequest(ApiResponse<object>.Fail("Unknown section or typeId."))
+        };
+    }
+
+    /// <summary>
     /// Gets field boys (Field Boy Master) using dbo.usp_GetFieldBoyMaster.
     /// Filters are optional: fieldBoyId, centerId (that center's field boys), isActive (1 / 0).
     /// servicePincodes = "400601,400602"; shiftStart / shiftEnd = the shift's "HH:mm".
@@ -922,8 +1222,8 @@ public class AdminController : ControllerBase
     /// fieldBoyId = 0 creates, &gt; 0 updates (404 unknown). centerId = the center the field boy belongs to
     /// (must exist); fieldBoyCode is unique within that center (409). mobile required; email / vehicleNumber
     /// optional; is*Verified 1 / 0 (saved as 0 for an empty value). servicePincodes = 6 digit pincodes,
-    /// comma separated; shiftId = getFieldBoyShiftMaster (optional, 400 unknown). isActive 1 / 0 (also the
-    /// Activate / Deactivate call). The client IP is saved as ipAddress.
+    /// comma separated; shiftId = getFieldBoyShiftMaster (optional, 400 unknown). isActive 1 / 0, from the
+    /// Status field of the form (there is no status API). The client IP is saved as ipAddress.
     /// </summary>
     [HttpPost("createUpdateFieldBoyMaster")]
     public async Task<IActionResult> CreateUpdateFieldBoyMaster([FromBody] CreateUpdateFieldBoyMasterDto request)
@@ -997,7 +1297,7 @@ public class AdminController : ControllerBase
     /// Creates or updates a home-collection area using dbo.usp_CreateUpdateCollectionAreaMaster.
     /// areaId = 0 creates, &gt; 0 updates (404 unknown). centerId = the center the area belongs to (400 unknown);
     /// pincode (6 digits) + areaName are unique within the center (409); slotId = one of that center's slots
-    /// (optional, 400 otherwise). isActive 1 / 0 (also the Activate / Deactivate call).
+    /// (optional, 400 otherwise). isActive 1 / 0, from the Status field of the form (there is no status API).
     /// </summary>
     [HttpPost("createUpdateCollectionArea")]
     public async Task<IActionResult> CreateUpdateCollectionArea([FromBody] CreateUpdateCollectionAreaDto request)
@@ -1049,5 +1349,157 @@ public class AdminController : ControllerBase
             _ => StatusCode(StatusCodes.Status500InternalServerError,
                     ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateCollectionSlotMaster."))
         };
+    }
+
+    /// <summary>
+    /// Gets lab departments (Department Master) using dbo.usp_GetDepartmentMaster. Shared by every center.
+    /// Filters are optional: departmentId, isActive (1 / 0).
+    /// </summary>
+    [HttpGet("getDepartmentMaster")]
+    public async Task<IActionResult> GetDepartmentMaster([FromQuery] DepartmentMasterQueryDto query)
+    {
+        var departments = (await _departmentService.GetDepartmentsAsync(query)).ToList();
+
+        if (query.DepartmentId.HasValue && departments.Count == 0)
+            return NotFound(ApiResponse<object>.Fail($"Department {query.DepartmentId} not found."));
+
+        return Ok(ApiResponse<IEnumerable<DepartmentMasterDto>>.Ok(departments, $"{departments.Count} department(s) found."));
+    }
+
+    /// <summary>
+    /// Creates or updates a lab department using dbo.usp_CreateUpdateDepartmentMaster.
+    /// departmentId = 0 creates, &gt; 0 updates (404 unknown). departmentName and departmentCode are unique (409;
+    /// the code is saved in upper case). reportFormatId / headId = getDepartmentOptionMaster options of that type
+    /// (optional, 400 otherwise; their names are copied). Print flags and isActive are 1 / 0.
+    /// </summary>
+    [HttpPost("createUpdateDepartmentMaster")]
+    public async Task<IActionResult> CreateUpdateDepartmentMaster([FromBody] CreateUpdateDepartmentMasterDto request)
+    {
+        var result = await _departmentService.CreateUpdateDepartmentAsync(request);
+        var data = new { departmentId = result.DepartmentId };
+
+        return result.Result switch
+        {
+            DepartmentSaveStatus.Created => Ok(ApiResponse<object>.Ok(data, "Department created successfully.")),
+            DepartmentSaveStatus.Updated => Ok(ApiResponse<object>.Ok(data, $"Department {result.DepartmentId} updated successfully.")),
+            DepartmentSaveStatus.NotFound => NotFound(ApiResponse<object>.Fail($"Department {request.DepartmentId} not found.")),
+            DepartmentSaveStatus.InvalidReportFormat => BadRequest(ApiResponse<object>.Fail($"reportFormatId {request.ReportFormatId} is not a report format.")),
+            DepartmentSaveStatus.InvalidHead => BadRequest(ApiResponse<object>.Fail($"headId {request.HeadId} is not a department head.")),
+            _ => StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateDepartmentMaster."))
+        };
+    }
+
+    /// <summary>
+    /// Department Master's "Report Format" / "Department Head" options using dbo.usp_GetDepartmentOptionMaster.
+    /// Filters are optional: optionId, optionType ("reportFormat" / "head"), isActive (1 / 0).
+    /// </summary>
+    [HttpGet("getDepartmentOptionMaster")]
+    public async Task<IActionResult> GetDepartmentOptionMaster([FromQuery] DepartmentOptionQueryDto query)
+    {
+        var options = (await _departmentService.GetOptionsAsync(query)).ToList();
+        return Ok(ApiResponse<IEnumerable<DepartmentOptionDto>>.Ok(options, $"{options.Count} option(s) found."));
+    }
+
+    /// <summary>
+    /// Creates or renames a report format / department head using dbo.usp_CreateUpdateDepartmentOptionMaster.
+    /// optionId = 0 creates, &gt; 0 renames (404 unknown; the type is kept and departments get the new name).
+    /// optionType = "reportFormat" / "head"; optionName is unique per type (409).
+    /// </summary>
+    [HttpPost("createUpdateDepartmentOption")]
+    public async Task<IActionResult> CreateUpdateDepartmentOption([FromBody] CreateUpdateDepartmentOptionDto request)
+    {
+        var result = await _departmentService.CreateUpdateOptionAsync(request);
+        var data = new { optionId = result.OptionId };
+
+        return result.Result switch
+        {
+            DepartmentOptionSaveStatus.Created => Ok(ApiResponse<object>.Ok(data, "Option created successfully.")),
+            DepartmentOptionSaveStatus.Updated => Ok(ApiResponse<object>.Ok(data, "Option updated successfully.")),
+            DepartmentOptionSaveStatus.NotFound => NotFound(ApiResponse<object>.Fail($"Option {request.OptionId} not found.")),
+            DepartmentOptionSaveStatus.InvalidType => BadRequest(ApiResponse<object>.Fail($"optionType '{request.OptionType}' must be reportFormat or head.")),
+            _ => StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse<object>.Fail($"Unexpected result {(int)result.Result} from usp_CreateUpdateDepartmentOptionMaster."))
+        };
+    }
+
+    /// <summary>
+    /// Searches lab departments using dbo.usp_SearchDepartmentMaster (shared by every center).
+    /// departmentName, departmentCode = contains; reportFormatId, headId, isActive (1/0) = exact.
+    /// HTTP method is QUERY (filters in the JSON body). Every filter is optional.
+    /// fromDate/toDate (yyyy-MM-dd) filter on createdOn, both days included.
+    /// </summary>
+    [AcceptVerbs("QUERY", Route = "searchDepartmentMaster")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> SearchDepartmentMaster(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SearchDepartmentMasterQueryDto? query)
+    {
+        // Empty body = no filters = everything.
+        var rows = (await _departmentService.SearchDepartmentsAsync(query ?? new SearchDepartmentMasterQueryDto())).ToList();
+        return Ok(ApiResponse<IEnumerable<DepartmentMasterDto>>.Ok(rows, $"{rows.Count} department(s) found."));
+    }
+
+    /// <summary>
+    /// Searches doctors using dbo.usp_SearchDoctorMaster. centerId = created in or active in that center.
+    /// doctorName, contact, email = contains; gender, specializationId, departmentId, isActive (1/0) = exact.
+    /// HTTP method is QUERY (filters in the JSON body). Every filter is optional.
+    /// fromDate/toDate (yyyy-MM-dd) filter on createdOn, both days included.
+    /// </summary>
+    [AcceptVerbs("QUERY", Route = "searchDoctorMaster")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> SearchDoctorMaster(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SearchDoctorMasterQueryDto? query)
+    {
+        // Empty body = no filters = everything.
+        var rows = (await _doctorService.SearchDoctorsAsync(query ?? new SearchDoctorMasterQueryDto())).ToList();
+        return Ok(ApiResponse<IEnumerable<DoctorMasterDto>>.Ok(rows, $"{rows.Count} doctor(s) found."));
+    }
+
+    /// <summary>
+    /// Searches refer doctors using dbo.usp_SearchReferDoctorMaster. centerId = that center's refer doctors.
+    /// doctorName, contact, clinicName = contains; proId, isActive (1/0) = exact.
+    /// HTTP method is QUERY (filters in the JSON body). Every filter is optional.
+    /// fromDate/toDate (yyyy-MM-dd) filter on createdOn, both days included.
+    /// </summary>
+    [AcceptVerbs("QUERY", Route = "searchReferDoctorMaster")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> SearchReferDoctorMaster(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SearchReferDoctorMasterQueryDto? query)
+    {
+        // Empty body = no filters = everything.
+        var rows = (await _referDoctorService.SearchReferDoctorsAsync(query ?? new SearchReferDoctorMasterQueryDto())).ToList();
+        return Ok(ApiResponse<IEnumerable<ReferDoctorMasterDto>>.Ok(rows, $"{rows.Count} refer doctor(s) found."));
+    }
+
+    /// <summary>
+    /// Searches roles using dbo.usp_SearchRoleMaster.
+    /// roleName = contains; centerId = created in or active in that center; isActive (1/0) = exact.
+    /// HTTP method is QUERY (filters in the JSON body). Every filter is optional.
+    /// fromDate/toDate (yyyy-MM-dd) filter on createdOn, both days included.
+    /// </summary>
+    [AcceptVerbs("QUERY", Route = "searchRoleMaster")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> SearchRoleMaster(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SearchRoleMasterQueryDto? query)
+    {
+        // Empty body = no filters = everything.
+        var rows = (await _roleService.SearchRolesAsync(query ?? new SearchRoleMasterQueryDto())).ToList();
+        return Ok(ApiResponse<IEnumerable<RoleMasterDto>>.Ok(rows, $"{rows.Count} role(s) found."));
+    }
+
+    /// <summary>
+    /// Searches user groups using dbo.usp_SearchUserGroupMaster. centerId = that center's groups.
+    /// groupName = contains; userId = groups the user is mapped to; isActive (1/0) = exact.
+    /// HTTP method is QUERY (filters in the JSON body). Every filter is optional.
+    /// fromDate/toDate (yyyy-MM-dd) filter on createdOn, both days included.
+    /// </summary>
+    [AcceptVerbs("QUERY", Route = "searchUserGroupMaster")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> SearchUserGroupMaster(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SearchUserGroupMasterQueryDto? query)
+    {
+        // Empty body = no filters = everything.
+        var rows = (await _userGroupService.SearchUserGroupsAsync(query ?? new SearchUserGroupMasterQueryDto())).ToList();
+        return Ok(ApiResponse<IEnumerable<UserGroupMasterDto>>.Ok(rows, $"{rows.Count} user group(s) found."));
     }
 }

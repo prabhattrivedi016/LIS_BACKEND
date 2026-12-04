@@ -56,4 +56,23 @@ public class DoctorMasterRepository : IDoctorMasterRepository
         return await connection.QuerySingleAsync<DoctorSaveResultDto>(
             "dbo.usp_CreateUpdateDoctorMaster", parameters, commandType: CommandType.StoredProcedure);
     }
+
+    public async Task<IEnumerable<DoctorMasterDto>> SearchDoctorsAsync(SearchDoctorMasterQueryDto query)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("@CenterId", query.CenterId, DbType.Int32);
+        parameters.Add("@FromDate", SqlSearch.Date(query.FromDate), DbType.Date);
+        parameters.Add("@ToDate", SqlSearch.Date(query.ToDate), DbType.Date);
+        parameters.Add("@DoctorName", SqlSearch.Like(query.DoctorName), DbType.AnsiString, size: 100);
+        parameters.Add("@Contact", SqlSearch.Like(query.Contact), DbType.AnsiString, size: 10);
+        parameters.Add("@Email", SqlSearch.Like(query.Email), DbType.AnsiString, size: 150);
+        parameters.Add("@Gender", string.IsNullOrWhiteSpace(query.Gender) ? null : query.Gender.Trim(), DbType.AnsiString, size: 10);
+        parameters.Add("@SpecializationId", query.SpecializationId, DbType.Int32);
+        parameters.Add("@DepartmentId", query.DepartmentId, DbType.Int32);
+        parameters.Add("@IsActive", SqlSearch.Bit(query.IsActive), DbType.Boolean);
+
+        using var connection = _db.CreateConnection();
+        return await connection.QueryAsync<DoctorMasterDto>(
+            "dbo.usp_SearchDoctorMaster", parameters, commandType: CommandType.StoredProcedure);
+    }
 }

@@ -1,0 +1,4 @@
+# uploaded editor images are data, not source
+*
+!.gitignore
+!.gitkeep

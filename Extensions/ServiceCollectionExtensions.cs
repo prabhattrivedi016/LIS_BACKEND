@@ -41,8 +41,15 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IReferDoctorMasterRepository, ReferDoctorMasterRepository>();
         services.AddScoped<IUserGroupMasterRepository, UserGroupMasterRepository>();
         services.AddScoped<IReferLabMasterRepository, ReferLabMasterRepository>();
+        services.AddScoped<IDiscountApprovalMasterRepository, DiscountApprovalMasterRepository>();
+        services.AddScoped<INavigationRepository, NavigationRepository>();
+        services.AddScoped<IUserAuthorizationRepository, UserAuthorizationRepository>();
+        services.AddScoped<ILabMasterRepository, LabMasterRepository>();
+        services.AddScoped<ICenterConfigurationRepository, CenterConfigurationRepository>();
+        services.AddScoped<IPrintSettingsRepository, PrintSettingsRepository>();
         services.AddScoped<IFieldBoyMasterRepository, FieldBoyMasterRepository>();
         services.AddScoped<ICollectionAreaMasterRepository, CollectionAreaMasterRepository>();
+        services.AddScoped<IDepartmentMasterRepository, DepartmentMasterRepository>();
 
         // Services
         services.AddScoped<ICenterMasterService, CenterMasterService>();
@@ -61,8 +68,16 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IReferDoctorMasterService, ReferDoctorMasterService>();
         services.AddScoped<IUserGroupMasterService, UserGroupMasterService>();
         services.AddScoped<IReferLabMasterService, ReferLabMasterService>();
+        services.AddScoped<IDiscountApprovalMasterService, DiscountApprovalMasterService>();
+        services.AddScoped<INavigationService, NavigationService>();
+        services.AddScoped<IUserAuthorizationService, UserAuthorizationService>();
+        services.AddScoped<ILabMasterService, LabMasterService>();
+        services.AddScoped<ICenterConfigurationService, CenterConfigurationService>();
+        services.AddScoped<IPrintSettingsService, PrintSettingsService>();
+        services.AddScoped<IEditorImageService, EditorImageService>();
         services.AddScoped<IFieldBoyMasterService, FieldBoyMasterService>();
         services.AddScoped<ICollectionAreaMasterService, CollectionAreaMasterService>();
+        services.AddScoped<IDepartmentMasterService, DepartmentMasterService>();
 
         // Login (api/User): sessions, OTP over SMS, JWT tokens
         services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));

@@ -55,6 +55,8 @@ else
     app.UseHttpsRedirection();
 }
 app.UseCors();
+// uploaded files (wwwroot), e.g. editor images at /uploads/editor/... (public, so printed reports show them)
+app.UseStaticFiles();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

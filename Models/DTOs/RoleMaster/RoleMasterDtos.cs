@@ -1,3 +1,4 @@
+using LisBackend.Data;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 
@@ -147,4 +148,21 @@ public class UserRoleDto
     public string? FaIconName { get; set; }
     /// <summary>The icon's image file name in the frontend (e.g. "lab.webp").</summary>
     public string? FaIconClass { get; set; }
+}
+
+/// <summary>
+/// JSON body for QUERY /api/Admin/searchRoleMaster. Every filter is optional.
+/// roleName = contains; centerId = roles created in that center or active in it; isActive = exact;
+/// fromDate / toDate filter on createdOn.
+/// </summary>
+public class SearchRoleMasterQueryDto : CreatedOnSearchDto
+{
+    [MaxLength(50, ErrorMessage = "roleName can be at most 50 characters.")]
+    public string? RoleName { get; set; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "centerId must be a positive number.")]
+    public int? CenterId { get; set; }
+
+    [Range(0, 1, ErrorMessage = "isActive must be 1 (active) or 0 (inactive).")]
+    public int? IsActive { get; set; }
 }

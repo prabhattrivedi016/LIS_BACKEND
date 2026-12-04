@@ -1,6 +1,7 @@
 ﻿using LisBackend.Extensions;
 using LisBackend.Models.Common;
 using LisBackend.Models.DTOs.Login;
+using LisBackend.Models.DTOs.Navigation;
 using LisBackend.Models.DTOs.RoleMaster;
 using LisBackend.Services;
 using LisBackend.Services.Interfaces;
@@ -26,11 +27,14 @@ public class UserController : ControllerBase
 {
     private readonly ILoginService _loginService;
     private readonly IRoleMasterService _roleService;
+    private readonly INavigationService _navigationService;
 
-    public UserController(ILoginService loginService, IRoleMasterService roleService)
+    public UserController(
+        ILoginService loginService, IRoleMasterService roleService, INavigationService navigationService)
     {
         _loginService = loginService;
         _roleService = roleService;
+        _navigationService = navigationService;
     }
 
 
@@ -127,7 +131,8 @@ public class UserController : ControllerBase
 
     /// <summary>
     /// Header role picker: the roles the logged-in user (Bearer token) can pick in a branch, using
-    /// dbo.usp_GetUserRoles — the branch's active roles (created in it or with it in mappingCenters).
+    /// dbo.usp_GetUserRoles — the branch's active roles (created in it or with it in mappingCenters) that
+    /// User Authorization > Roles grants to the user or to one of the user's groups in the branch.
     /// faIconClass = the icon's image file.
     /// </summary>
     [Authorize]
@@ -140,5 +145,45 @@ public class UserController : ControllerBase
             return Unauthorized(ApiResponse<object>.Fail("No user in the access token. Please log in again."));
 
         return Ok(ApiResponse<IEnumerable<UserRoleDto>>.Ok(roles, $"{roles.Count} role(s) found."));
+    }
+
+    /// <summary>
+    /// The logged-in user's sidebar for a branch and role (as in HIS), using dbo.usp_GetUserTabAndSubMenuMapping:
+    /// tabs (Tab Ordering order), subMenus (SubMenu Ordering order) and favoriteSubMenus (Quick Links).
+    /// Pages = the role's Page Mapping plus the user's / groups' Page Access; empty when the role is not one
+    /// of the user's roles in the branch.
+    /// </summary>
+    [Authorize]
+    [HttpGet("getUserTabAndSubMenuMapping")]
+    public async Task<IActionResult> GetUserTabAndSubMenuMapping([FromQuery] UserNavigationQueryDto query)
+    {
+        var navigation = await _navigationService.GetUserNavigationAsync(query);
+
+        if (navigation is null)
+            return Unauthorized(ApiResponse<object>.Fail("No user in the access token. Please log in again."));
+
+        return Ok(ApiResponse<UserNavigationDto>.Ok(navigation,
+            $"{navigation.Tabs.Count} tab(s), {navigation.SubMenus.Count} page(s) found."));
+    }
+
+    /// <summary>
+    /// Saves the logged-in user's Quick Links for a branch and role using dbo.usp_SaveUserFavoriteSubMenu.
+    /// subMenuIds = the Quick Links in order (at most 5, 400 otherwise; empty = none); each must be a page
+    /// of the user's sidebar (400).
+    /// </summary>
+    [Authorize]
+    [HttpPost("saveRoleWiseUserFavoriteSubMenu")]
+    public async Task<IActionResult> SaveRoleWiseUserFavoriteSubMenu([FromBody] SaveFavoriteSubMenuDto request)
+    {
+        var result = await _navigationService.SaveFavoriteSubMenusAsync(request);
+
+        return result switch
+        {
+            null => Unauthorized(ApiResponse<object>.Fail("No user in the access token. Please log in again.")),
+            FavoriteSubMenuSaveStatus.Saved => Ok(ApiResponse<object>.Ok(null, "Quick links saved successfully.")),
+            FavoriteSubMenuSaveStatus.TooMany => BadRequest(ApiResponse<object>.Fail("At most 5 Quick Links can be marked.")),
+            FavoriteSubMenuSaveStatus.RoleNotAllowed => BadRequest(ApiResponse<object>.Fail($"Role {request.RoleId} is not one of your roles in this center.")),
+            _ => BadRequest(ApiResponse<object>.Fail("subMenuIds has a page that is not in your navigation."))
+        };
     }
 }

@@ -14,4 +14,7 @@ public interface IUserGroupMasterService
 
     /// <summary>Replaces the group's mapped users.</summary>
     Task<UserGroupMappingResultDto> SaveUserGroupMappingAsync(SaveUserGroupMappingDto request);
+
+    /// <summary>Search (HTTP QUERY); every filter is optional.</summary>
+    Task<IEnumerable<UserGroupMasterDto>> SearchUserGroupsAsync(SearchUserGroupMasterQueryDto query);
 }

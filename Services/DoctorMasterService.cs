@@ -68,4 +68,7 @@ public class DoctorMasterService : IDoctorMasterService
 
     private static string? BlankToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public Task<IEnumerable<DoctorMasterDto>> SearchDoctorsAsync(SearchDoctorMasterQueryDto query) =>
+        _repository.SearchDoctorsAsync(query);
 }

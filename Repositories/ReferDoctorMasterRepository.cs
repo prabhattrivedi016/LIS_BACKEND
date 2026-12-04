@@ -45,4 +45,21 @@ public class ReferDoctorMasterRepository : IReferDoctorMasterRepository
         return await connection.QuerySingleAsync<ReferDoctorSaveResultDto>(
             "dbo.usp_CreateUpdateReferDoctorMaster", parameters, commandType: CommandType.StoredProcedure);
     }
+
+    public async Task<IEnumerable<ReferDoctorMasterDto>> SearchReferDoctorsAsync(SearchReferDoctorMasterQueryDto query)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("@CenterId", query.CenterId, DbType.Int32);
+        parameters.Add("@FromDate", SqlSearch.Date(query.FromDate), DbType.Date);
+        parameters.Add("@ToDate", SqlSearch.Date(query.ToDate), DbType.Date);
+        parameters.Add("@DoctorName", SqlSearch.Like(query.DoctorName), DbType.AnsiString, size: 100);
+        parameters.Add("@Contact", SqlSearch.Like(query.Contact), DbType.AnsiString, size: 10);
+        parameters.Add("@ClinicName", SqlSearch.Like(query.ClinicName), DbType.AnsiString, size: 150);
+        parameters.Add("@ProId", query.ProId, DbType.Int32);
+        parameters.Add("@IsActive", SqlSearch.Bit(query.IsActive), DbType.Boolean);
+
+        using var connection = _db.CreateConnection();
+        return await connection.QueryAsync<ReferDoctorMasterDto>(
+            "dbo.usp_SearchReferDoctorMaster", parameters, commandType: CommandType.StoredProcedure);
+    }
 }
